@@ -31,6 +31,9 @@ import type {
   CollectibleUsernameListResponse,
   CollectiblePhoneListResponse,
   CollectiblePhoneDetail,
+  NameAuctionBidListResponse,
+  NameAuctionListResponse,
+  NameAuctionRow,
   CommandResult,
   DashboardResponse,
   GroupMessageDetail,
@@ -59,7 +62,10 @@ import type {
   VerificationApplicationListResponse,
   VerificationCountsResponse,
   LiveChatListResponse,
-  LivePeerNames
+  LivePeerNames,
+  PaymentIntentsResponse,
+  PaymentProvidersResponse,
+  PaymentReconcileResponse
 } from "./types";
 
 export class APIError extends Error {
@@ -194,6 +200,18 @@ export const api = {
     request<CollectiblePhoneListResponse>(`/api/collectible-phones?${params.toString()}`),
   collectiblePhone: (id: string) =>
     request<CollectiblePhoneDetail>(`/api/collectible-phones/${encodeURIComponent(id)}`),
+  nameAuctions: (params?: URLSearchParams) => {
+    const query = params && params.toString() ? `?${params.toString()}` : "";
+    return request<NameAuctionListResponse>(`/api/name-auctions${query}`);
+  },
+  nameAuctionBids: (id: number) =>
+    request<NameAuctionBidListResponse>(`/api/name-auctions/${id}/bids`),
+  openNameAuction: (payload: Record<string, unknown>) =>
+    request<{ auction: NameAuctionRow }>("/api/name-auctions/open", { method: "POST", body: JSON.stringify(payload) }),
+  bidNameAuction: (payload: Record<string, unknown>) =>
+    request<{ auction: NameAuctionRow }>("/api/name-auctions/bid", { method: "POST", body: JSON.stringify(payload) }),
+  settleNameAuction: (payload: Record<string, unknown>) =>
+    request<{ auction: NameAuctionRow }>("/api/name-auctions/settle", { method: "POST", body: JSON.stringify(payload) }),
   nftGifts: (params: URLSearchParams) =>
     request<UniqueStarGiftListResponse>(`/api/nft-gifts?${params.toString()}`),
   accountRatings: (params: URLSearchParams) =>
@@ -210,6 +228,11 @@ export const api = {
   donationChains: () => request<DonationChainsResponse>("/api/donations/chains"),
   donationDeposits: (params: URLSearchParams) => request<DonationDepositListResponse>(`/api/donations/deposits?${params.toString()}`),
   itemPrices: () => request<ItemPricesResponse>("/api/item-prices"),
+  paymentProviders: () => request<PaymentProvidersResponse>("/api/payments/providers"),
+  paymentIntents: () => request<PaymentIntentsResponse>("/api/payments/intents"),
+  paymentReconcile: () => request<PaymentReconcileResponse>("/api/payments/reconcile", { method: "POST", body: "{}" }),
+  paymentIntentRetry: (token: string) =>
+    request<{ reset: boolean }>(`/api/payments/intents/${encodeURIComponent(token)}/retry`, { method: "POST", body: "{}" }),
   storageStats: () => request<StorageStatsResponse>("/api/storage/stats"),
   stats: (days?: number) => {
     const params = days && days > 0 ? `?days=${days}` : "";

@@ -495,6 +495,7 @@ type AccountService interface {
 	CheckPassword(ctx context.Context, userID int64, check domain.PasswordCheck) error
 	IssueTmpPassword(ctx context.Context, userID int64, authKeyID [8]byte, check domain.PasswordCheck, period int, now time.Time) (domain.TmpPassword, error)
 	CheckTmpPassword(ctx context.Context, userID int64, authKeyID [8]byte, tmpPassword []byte, now time.Time) error
+	ConsumeTmpPassword(ctx context.Context, userID int64, authKeyID [8]byte, tmpPassword []byte, now time.Time) error
 	RevenueWithdrawalPasswordState(ctx context.Context, userID int64) (domain.RevenueWithdrawalPasswordState, error)
 	RequestPasswordRecovery(ctx context.Context, userID int64) (string, error)
 	CheckRecoveryPassword(ctx context.Context, userID int64, code string) error
@@ -1260,13 +1261,28 @@ type Deps struct {
 	// WidgetQueries coordinates bot widget queries across nodes; when nil the
 	// pending registry stays process-local.
 	WidgetQueries store.WidgetQueryStore
-	Limiter       RateLimiter
-	Metrics       Metrics
-	SecretChats   SecretChatService
-	Stars         StarsService
-	Gifts         GiftsService
+	// PushTokens persists device push tokens from account.registerDevice. When
+	// nil (push disabled) the register/unregister RPCs stay no-ops returning
+	// true, which is the behaviour before push support existed.
+	PushTokens  store.PushTokenStore
+	Limiter     RateLimiter
+	Metrics     Metrics
+	SecretChats SecretChatService
+	Stars       StarsService
+	Gifts       GiftsService
+	// PaymentProviders fronts external Stars/Premium fiat checkouts; nil keeps
+	// the dev-only checkout behaviour.
+	PaymentProviders PaymentProvidersService
 	// Wallet is the Layer 230 in-app TON wallet; when nil, wallet.* returns WALLET_UNAVAILABLE.
 	Wallet WalletService
+	// TonConnect is the TON Connect wallet backend. When nil the wallet.tonConnect*
+	// read-only methods keep their honest empty answers and the stateful ones
+	// refuse, exactly as an unconfigured deployment does.
+	TonConnect TonConnectService
+	// ChainTransactions resolves wallet movements by the identifiers a client
+	// already holds (random_id, message hash). Nil makes getTransactionsByIDs /
+	// getTransactionsByMsgHash answer an empty set.
+	ChainTransactions store.WalletChainTransactionStore
 	// MainTabs stores account/channel setMainProfileTab; nil keeps the default tab.
 	MainTabs MainTabStore
 	Passkey  PasskeyService
@@ -1363,6 +1379,18 @@ type GiftsService interface {
 	IssuePurchaseForm(ctx context.Context, form domain.StarGiftPurchaseForm) (domain.StarGiftPurchaseForm, error)
 	ValidatePurchaseForm(ctx context.Context, req domain.StarGiftPurchaseRequest) error
 	Purchase(ctx context.Context, req domain.StarGiftPurchaseRequest) (domain.StarGiftPurchaseResult, error)
+}
+
+// PaymentProvidersService abstracts the external payment-provider layer
+// (app/paymentproviders): the Stars catalog in the active provider's currency,
+// opening a hosted checkout for an issued form, and reading an intent back so
+// settlement can require it to be provider-confirmed. When nil or unavailable,
+// fiat forms fall back to the dev checkout (if enabled) or NOT_IMPLEMENTED.
+type PaymentProvidersService interface {
+	Available() bool
+	TopupOptions() []domain.StarsTopupTier
+	CreateCheckout(ctx context.Context, req domain.PaymentCheckoutRequest) (domain.PaymentCheckoutResult, error)
+	PaymentIntentByToken(ctx context.Context, token string) (domain.PaymentIntent, bool, error)
 }
 
 // StarsService abstracts the local Stars ledger (app/stars): balance query,

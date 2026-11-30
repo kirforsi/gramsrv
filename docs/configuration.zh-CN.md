@@ -506,7 +506,7 @@ active key。不要手工编辑 manifest 或 PEM，不要在各实例上分别�
 |---|---|---|
 | `TELESRV_MAPBOX_TOKEN` | secret string / 空 | `upload.getWebFile` 地图缩略图使用的 Mapbox Static Images token；空值使用确定性占位图。 |
 | `TELESRV_MAPTILE_CACHE_DIR` | path / `data/maptiles` | 地图缩略图磁盘缓存，保证分片下载字节稳定并控制上游配额。 |
-| `TELESRV_GEOIP_ENDPOINTS` | list / 空 | 部署者主动启用的地理后端有序 failover 链，用于 `account.getAuthorizations` 和扫码登录确认所返回授权的国家/地区文案。每项必须含 `{ip}` 且使用 `http`/`https`。代码默认值和 `.env.example` 均为空：位置继续为 `Unknown`，不发 GeoIP 请求。启用会将会话 IP 发送给所选供应商，应先审查其隐私政策或使用自建代理。HTTP 前过滤私网、CGNAT、文档、基准测试、本地与保留地址，包含 IPv4-mapped 形式。可选地址：`https://api.ipapi.is/?q={ip}`、`https://reallyfreegeoip.org/json/{ip}`、`https://hackmyip.com/api/lookup?ip={ip}`、`https://get.geojs.io/v1/ip/geo/{ip}.json`。未识别的主机走通用 JSON 解析。 |
+| `TELESRV_GEOIP_ENDPOINTS` | list / 空 | 部署者主动启用的地理后端有序 failover 链，用于 `account.getAuthorizations` 和扫码登录确认所返回授权的国家/地区文案。每项必须含 `{ip}` 且使用 `http`/`https`。代码默认值和 `.env.example` 均为空：位置继续为 `Unknown`，不发 GeoIP 请求。启用会将会话 IP 发送给所选供应商，应先审查其隐私政策或使用自建代理。HTTP 前过滤私网、CGNAT、文档、基准测试、本地与保留地址，包含 IPv4-mapped 形式。可选地址：`https://api.ipapi.is/?q={ip}`、`https://reallyfreegeoip.org/json/{ip}`、`https://hackmyip.com/api/lookup?ip={ip}`、`https://get.geojs.io/v1/ip/geo/{ip}.json`、`https://api.internetdata.io/{ip}`。未识别的主机走通用 JSON 解析。 |
 | `TELESRV_GEOIP_TIMEOUT` | duration / `2s` | 单个地理后端的单次请求超时；必须为正数且不超过 `10s`。 |
 | `TELESRV_GEOIP_CONCURRENCY` | int / `4` | 单批会话列表解析在所有后端上的在途请求总数上限；必须为 `1..32`。 |
 | `TELESRV_GEOIP_CACHE_TTL` | duration / `24h` | 解析成功地址的缓存有效期（不论由哪个后端解析）；必须为正数且长于负缓存 TTL。 |
@@ -586,6 +586,23 @@ active key。不要手工编辑 manifest 或 PEM，不要在各实例上分别�
 | `TELESRV_OUTBOX_POISON_RETENTION` | duration / `1m` | terminal failed 投递头的排障保留窗口；durable update 仍可经 difference 恢复。 |
 | `TELESRV_OUTBOX_POISON_CLEANUP_INTERVAL` | duration / `15s` | terminal failed head 清理周期，独立于大表 retention。 |
 | `TELESRV_OUTBOUND_PUSH_TIMEOUT` | duration / `200ms` | best-effort 在线 update 入队最长等待。 |
+| `TELESRV_PUSH_ENABLED` | bool / `false` | 启用设备推送通知。默认关闭：未开启时 `account.registerDevice` 仍为空操作、不存储 token，下面的 FCM/APNs 设置也只在开启后读取。见 [push-notifications.md](push-notifications.md)。 |
+| `TELESRV_PUSH_ALWAYS` | bool / `false` | 即使对方有在线会话也推送每条新消息。默认关闭；开启后在线客户端会同时收到应用内更新与推送。 |
+| `TELESRV_PUSH_HIDE_TEXT` | bool / `false` | 从明文中继（Bark/ntfy）中去除消息正文（保留发送者/会话标题）。FCM 与 Web push 仍携带加密后的文本。 |
+| `TELESRV_PUSH_FCM_SERVICE_ACCOUNT_FILE` | path / — | Firebase service account JSON（文件形式密钥）。为空时仍存储 token，但不发送推送；客户端必须针对该 Firebase 项目重新构建。 |
+| `TELESRV_PUSH_FCM_PROJECT_ID` | string / — | 覆盖 service account 中的 `project_id`。 |
+| `TELESRV_PUSH_FCM_TOKEN_URL` | URL / — | 覆盖 OAuth2 token 端点（测试/代理用）。 |
+| `TELESRV_PUSH_FCM_SCOPE` | string / — | 覆盖 OAuth2 scope。 |
+| `TELESRV_PUSH_DEBOUNCE` | duration / `30s` | 离线推送的按用户合并窗口（同时限制静音角标刷新频率）。 |
+| `TELESRV_PUSH_SEND_TIMEOUT` | duration / `5s` | 单个推送 HTTP 请求超时。 |
+| `TELESRV_PUSH_WEBPUSH_VAPID_PUBLIC_KEY` | string / — | Web push VAPID 公钥（base64url）；必须与 Web 构建的 `VITE_PUSH_SERVER_KEY` 一致。为空时禁用 Web push。 |
+| `TELESRV_PUSH_WEBPUSH_VAPID_PRIVATE_KEY` | string / — | Web push VAPID 私钥（base64url）。 |
+| `TELESRV_PUSH_WEBPUSH_SUBJECT` | string / — | VAPID `sub` 声明（`mailto:` 或 `https:`）。 |
+| `TELESRV_PUSH_WEBPUSH_TTL` | int / `86400` | Web push TTL（秒）。 |
+| `TELESRV_PUSH_BARK_SERVER` | URL / — | 自建 Bark 服务器地址（iOS 经 Bark app 走其自带 APNs，token_type 14）。为空时禁用 Bark。 |
+| `TELESRV_PUSH_BARK_SOUND` / `_GROUP` | string / — | Bark 默认声音/分组，可被 token 覆盖。 |
+| `TELESRV_PUSH_NTFY_SERVER` | URL / — | 自建 ntfy 地址（Android/iOS 经 ntfy app 推送，token_type 15）。为空时禁用 ntfy。 |
+| `TELESRV_PUSH_NTFY_TOKEN` | string / — | 受保护的 ntfy 服务器可选 Bearer token。 |
 | `TELESRV_SEND_RATE_LIMIT` | int / `30` | 单账号每发送窗口允许的消息数；`<=0` 关闭。 |
 | `TELESRV_SEND_RATE_WINDOW` | duration / `1m` | 发送限流窗口。 |
 | `TELESRV_CATCHUP_RATE_LIMIT` | int / `0` | 单用户每窗口 difference/catch-up RPC 数；`<=0` 关闭。 |
@@ -727,7 +744,7 @@ active key。不要手工编辑 manifest 或 PEM，不要在各实例上分别�
 `TELESRV_WALLET_KEY_FILE` 默认为 `data/wallet/keys.key`，Docker 默认位于同一持久
 卷的 wallet/keys.key。主密钥与完整账号状态必须共同备份；首次生成 0600 文件，
 重启校验已有密文与配置密钥一致，不推断没有存量证据的 raw-key 编码。
-可选 `TELESRV_WALLET_TONCENTER_API_KEY` 要求已配置目录；留空不访问外部 TON。
+可选 `TELESRV_WALLET_TONCENTER_API_KEY` 要求已配置目录；留空时不访问外部 HTTP provider。启用 `TELESRV_TON_ENABLE` 后，钱包直接从链上提供账户读取（`getAddressBalance` 等账户接口），因此这些请求不再令 `toncenter.performApiRequest` 失败。
 
 `TELESRV_WALLET_INTERNAL_TRANSFERS=false` 默认关闭，只控制本部署内部 Gram 账本的用户间转账。
 启用时必须配置钱包目录并使用兼容客户端；它不启用 TON 链上发送或 gasless。
